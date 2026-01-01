@@ -12,7 +12,7 @@
 
 body {
     font-family:'JetBrains Mono', monospace;
-    background: #000; /* fundo preto */
+    background: #000;
     color:#fff;
     min-height:100vh;
     display:flex;
@@ -51,28 +51,29 @@ textarea:focus {
 
 .btns {
     display:flex;
-    gap:15px;
+    gap:10px;
     justify-content:center;
     margin-top:15px;
     flex-wrap: wrap;
 }
 
 select, input, button {
-    padding:10px 15px;
+    padding:8px 12px;
     background: rgba(0,0,0,0.8);
     color:#fff;
     border:2px solid #440000;
-    border-radius:8px;
+    border-radius:6px;
     font-family:'JetBrains Mono', monospace;
     cursor:pointer;
     transition: 0.3s;
-    box-shadow: 0 0 10px rgba(255,0,0,0.2);
+    box-shadow: 0 0 8px rgba(255,0,0,0.2);
+    font-size:14px;
 }
 
 select:hover, input:hover, button:hover {
     background: rgba(0,0,0,1);
     border-color: #f00;
-    box-shadow: 0 0 15px rgba(255,0,0,0.6);
+    box-shadow: 0 0 12px rgba(255,0,0,0.6);
 }
 
 button {
@@ -108,7 +109,7 @@ footer {
 <div class="editor-c">
     <textarea id="codeEditor" placeholder='[>] Cole o trigger aqui
 Ex:
-{ "onPlayerColectBattlePassReward", elem:resourceB7D30460, elem:player[Caioreiquia_F], 1 }'></textarea>
+{ "onPlayerColectBattlePassReward", elem:resourceB7D30460, player[localPlayer], 1 }'></textarea>
 
     <textarea id="resultEditor" placeholder="[<] Resultado..." readonly></textarea>
 </div>
@@ -119,7 +120,11 @@ Ex:
         <option value="localPlayer">Player local</option>
         <option value="specific">Player específico</option>
     </select>
-    <input type="text" id="playerNameInput" placeholder="Nome do player" style="display:none;">
+    <input type="text" id="playerNameInput" placeholder="Nome do player" style="display:none; width:120px;">
+    
+    <input type="number" id="repeatCount" placeholder="Repetições" style="width:90px;">
+    <input type="number" id="delayMs" placeholder="Delay ms" style="width:90px;">
+    
     <button id="triggerconvert">Converter trigger</button>
     <button id="copyResult">Copiar resultado</button>
     <button id="ytButton">Canal do YouTube</button>
@@ -137,13 +142,15 @@ const input = document.getElementById("codeEditor");
 const output = document.getElementById("resultEditor");
 const targetSelect = document.getElementById("targetSelect");
 const playerNameInput = document.getElementById("playerNameInput");
+const repeatCountInput = document.getElementById("repeatCount");
+const delayInput = document.getElementById("delayMs");
 
 // Mostrar campo de nome se "specific" for selecionado
 targetSelect.addEventListener("change", () => {
     playerNameInput.style.display = targetSelect.value === "specific" ? "inline-block" : "none";
 });
 
-// Função para converter triggers entre {}
+// Função de conversão de triggers
 function converterTriggerEntreChaves(texto, target, playerName) {
     const linhas = texto.split("\n");
     let resultados = [];
@@ -152,19 +159,15 @@ function converterTriggerEntreChaves(texto, target, playerName) {
         linha = linha.trim();
         if (!linha) continue;
 
-        // Só processa linhas que estão entre { ... }
         const argsMatch = linha.match(/^\{\s*(.+)\s*\}$/);
         if (!argsMatch) continue;
 
-        // captura nome do evento
         const eventoMatch = linha.match(/"([^"]+)"/);
         if (!eventoMatch) continue;
         const evento = eventoMatch[1];
 
-        // captura todos os argumentos dentro das chaves
         let args = argsMatch[1].split(",").map(a => a.trim());
 
-        // substitui player[...] de acordo com target
         args = args.map(arg => {
             const playerMatch = arg.match(/player\[([^\]]+)\]/);
             if (playerMatch) {
@@ -172,7 +175,7 @@ function converterTriggerEntreChaves(texto, target, playerName) {
                 else if (target === "specific" && playerName) return `getPlayerFromName("${playerName}")`;
                 else return "root";
             }
-            return arg; // mantém outros argumentos
+            return arg;
         });
 
         resultados.push(`triggerServerEvent("${evento}", ${args.join(", ")})`);
@@ -181,24 +184,39 @@ function converterTriggerEntreChaves(texto, target, playerName) {
     return resultados.length ? resultados.join("\n") : null;
 }
 
-// Evento do botão "Converter trigger"
+// Converter trigger com loop + delay
 btnConvert.addEventListener("click", () => {
     const target = targetSelect.value;
     const playerName = playerNameInput.value.trim();
-    const convertido = converterTriggerEntreChaves(input.value, target, playerName);
+    let code = converterTriggerEntreChaves(input.value, target, playerName);
 
-    if (convertido) {
-        output.value = convertido;
-        output.style.color = "#f00";
-    } else {
+    if (!code) {
         output.value = "⚠️ Nenhum trigger válido entre {} encontrado.";
         output.style.color = "#f00";
+        return;
     }
+
+    const repeat = parseInt(repeatCountInput.value) || 1;
+    const delay = parseInt(delayInput.value) || 0;
+
+    // Se repetir mais de 1 vez com delay, gerar setTimer
+    if (repeat > 1 && delay > 0) {
+        output.value = `-- Trigger com loop + delay\nfor i = 1, ${repeat} do\n    setTimer(function()\n        ${code.replace(/\n/g,'\n        ')}\n    end, ${delay}, 1)\nend`;
+    } else if (repeat > 1) {
+        // Apenas loop sem delay
+        output.value = `-- Trigger com loop\nfor i = 1, ${repeat} do\n    ${code.replace(/\n/g,'\n    ')}\nend`;
+    } else if (delay > 0) {
+        // Apenas delay uma vez
+        output.value = `setTimer(function()\n    ${code.replace(/\n/g,'\n    ')}\nend, ${delay}, 1)`;
+    } else {
+        output.value = code;
+    }
+
+    output.style.color = "#f00";
 });
 
 // Copiar resultado
 btnCopy.addEventListener("click", () => {
-    // Não copia se estiver vazio ou com mensagem de erro
     if (!output.value || output.value.includes("⚠️")) {
         btnCopy.textContent = "⚠️ Nada para copiar";
         setTimeout(() => btnCopy.textContent = "Copiar resultado", 1500);
