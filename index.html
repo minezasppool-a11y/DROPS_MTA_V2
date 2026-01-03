@@ -54,6 +54,7 @@ Exemplo 2: trigger complexa com objetos
     <input type="number" id="delayMs" placeholder="Delay ms" style="width:90px;">
     <button id="triggerconvert">Converter trigger</button>
     <button id="copyResult">Copiar resultado</button>
+    <button id="copyDebugHook">Copiar DebugHook</button>
     <button id="ytButton">Canal do YouTube</button>
 </div>
 
@@ -62,6 +63,7 @@ Exemplo 2: trigger complexa com objetos
 <script>
 const btnConvert = document.getElementById("triggerconvert");
 const btnCopy = document.getElementById("copyResult");
+const btnCopyDebugHook = document.getElementById("copyDebugHook");
 const btnYT = document.getElementById("ytButton");
 const input = document.getElementById("codeEditor");
 const output = document.getElementById("resultEditor");
@@ -171,6 +173,73 @@ btnCopy.addEventListener("click", () => {
     }).catch(() => {
         btnCopy.textContent = "!Erro";
         setTimeout(() => btnCopy.textContent = "Copiar resultado", 1500);
+    });
+});
+
+const debugHookScript = `local IsShowDebugHook = false
+
+local function formatArg(arg)
+    local t = type(arg)
+    if t == "userdata" then
+        local elemType = getElementType(arg) or "element"
+        local name = ""
+        if elemType == "player" then
+            name = getPlayerName(arg) or "Unknown"
+        elseif elemType == "vehicle" then
+            name = tostring(arg)
+        elseif elemType == "resource" then
+            name = getResourceName(arg) or "UnknownResource"
+        elseif elemType == "root" then
+            name = tostring(arg)
+        else
+            name = tostring(arg)
+        end
+        return "elem:"..elemType.."["..name.."]"
+    elseif t == "string" then
+        return '"'..arg..'"'
+    elseif t == "number" or t == "boolean" then
+        return tostring(arg)
+    elseif t == "table" then
+        local parts = {}
+        for k, v in pairs(arg) do
+            local key
+            if type(k) == "string" then
+                key = k.." = "
+            else
+                key = ""
+            end
+            table.insert(parts, key..formatArg(v))
+        end
+        return "{ "..table.concat(parts, ", ").." }"
+    else
+        return tostring(arg)
+    end
+end
+
+addDebugHook("preFunction", function(sourceResource, functionName, isAllowedByACL, luaFilename, luaLineNumber, ...)
+    if IsShowDebugHook then
+        local args = {...}
+        local formattedArgs = {}
+        for i,v in ipairs(args) do
+            table.insert(formattedArgs, formatArg(v))
+        end
+        local out = "{ "..table.concat(formattedArgs, ", ").." }"
+        outputChatBox("[DEBUG-HOOK]: "..out, 255, 255, 255)
+    end
+end, {"triggerServerEvent"})
+
+addCommandHandler("debughook", function()
+    IsShowDebugHook = not IsShowDebugHook
+    outputChatBox("[DEBUG-HOOK]: DebugHook is now " .. (IsShowDebugHook and "ON" or "OFF"), 255, 255, 255)
+end)`;
+
+btnCopyDebugHook.addEventListener("click", () => {
+    navigator.clipboard.writeText(debugHookScript).then(() => {
+        btnCopyDebugHook.textContent = "!DebugHook copiado!";
+        setTimeout(() => btnCopyDebugHook.textContent = "Copiar DebugHook", 1500);
+    }).catch(() => {
+        btnCopyDebugHook.textContent = "!Erro!";
+        setTimeout(() => btnCopyDebugHook.textContent = "Copiar DebugHook", 1500);
     });
 });
 
